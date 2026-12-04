@@ -12,7 +12,8 @@ import io
 import json
 from pathlib import Path
 from statistics import median
-from typing import Any, Sequence
+import sys
+from typing import Any, BinaryIO, Sequence
 
 from .main import batch_analyze
 
@@ -65,7 +66,12 @@ def load_texts(path: Path) -> list[str]:
     if path.stat().st_size > MAX_INPUT_BYTES:
         raise ValueError(f"Input exceeds {MAX_INPUT_BYTES} bytes")
     with path.open("rb") as stream:
-        raw = stream.read(MAX_INPUT_BYTES + 1)
+        return read_texts(stream)
+
+
+def read_texts(stream: BinaryIO) -> list[str]:
+    """Apply the same size and UTF-8 JSON checks to files and stdin."""
+    raw = stream.read(MAX_INPUT_BYTES + 1)
     if len(raw) > MAX_INPUT_BYTES:
         raise ValueError(f"Input exceeds {MAX_INPUT_BYTES} bytes")
     try:
@@ -148,15 +154,21 @@ def cli_main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Summarize sentiment labels in a local JSON list of text samples"
     )
-    parser.add_argument("input", type=Path, help="UTF-8 JSON file containing strings")
-    parser.add_argument("--baseline", type=Path, help="Compare with a previous UTF-8 JSON batch")
+    parser.add_argument("input", help="UTF-8 JSON file containing strings, or - for stdin")
+    parser.add_argument("--baseline", help="Compare with a UTF-8 JSON file, or - for stdin")
     parser.add_argument("--format", choices=("json", "csv"), default="json",
                         help="Output format (default: json); CSV exports label distributions")
     args = parser.parse_args(argv)
 
+    if args.input == args.baseline == "-":
+        parser.error("Standard input can supply either input or baseline, not both")
+
+    def read_source(source: str) -> list[str]:
+        return read_texts(sys.stdin.buffer) if source == "-" else load_texts(Path(source))
+
     try:
-        texts = load_texts(args.input)
-        summary = (compare_texts(texts, load_texts(args.baseline))
+        texts = read_source(args.input)
+        summary = (compare_texts(texts, read_source(args.baseline))
                    if args.baseline is not None else summarize_texts(texts))
     except (ValueError, TypeError, OSError) as exc:
         parser.exit(2, f"Error: {exc}\n")
