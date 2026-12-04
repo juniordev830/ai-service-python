@@ -1,6 +1,8 @@
 """Tests for the JSON aggregation CLI: no external services or NLP models."""
 
 import json
+import subprocess
+import sys
 
 import pytest
 
@@ -128,3 +130,45 @@ def test_empty_report_percentages_are_zero():
         "negative": 0.0,
         "neutral": 0.0,
     }
+
+
+def run_cli(*args, payload):
+    return subprocess.run(
+        [sys.executable, "-m", "src.report", *args],
+        input=payload, capture_output=True, timeout=10,
+    )
+
+
+def test_stdin_matches_file_with_bom_and_does_not_repeat_the_source(tmp_path):
+    payload = '["ótimo trabalho", "ruim", " "]'.encode("utf-8-sig")
+    samples = tmp_path / "samples.json"
+    samples.write_bytes(payload)
+    for format_name in ("json", "csv"):
+        from_stdin = run_cli("-", "--format", format_name, payload=payload)
+        from_file = run_cli(str(samples), "--format", format_name, payload=b"")
+        assert from_stdin.returncode == from_file.returncode == 0
+        assert from_stdin.stdout == from_file.stdout
+        assert "ótimo trabalho".encode() not in from_stdin.stdout
+
+
+def test_stdin_as_baseline_and_rejects_double_pipe(tmp_path):
+    samples = tmp_path / "current.json"
+    samples.write_text('["good"]', encoding="utf-8")
+    compared = run_cli(str(samples), "--baseline", "-", payload=b'["bad"]')
+    assert compared.returncode == 0
+    assert json.loads(compared.stdout)["changes"]["negative"]["count_delta"] == -1
+    both = run_cli("-", "--baseline", "-", payload=b"[]")
+    assert both.returncode == 2
+    assert not both.stdout
+    assert b"not both" in both.stderr
+
+
+@pytest.mark.parametrize(("payload", "message"), [
+    (b" " * (MAX_INPUT_BYTES + 1), b"Input exceeds"),
+    (b"{bad JSON}", b"valid UTF-8 JSON"),
+])
+def test_stdin_reuses_size_and_format_validation(payload, message):
+    result = run_cli("-", payload=payload)
+    assert result.returncode == 2
+    assert not result.stdout
+    assert message in result.stderr

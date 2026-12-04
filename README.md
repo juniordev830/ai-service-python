@@ -135,3 +135,15 @@ Para revisar alterações neste projeto, consulte o [guia técnico de validaçã
 Como avaliaria o erro de um classificador por palavras em frases com negação? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
 
 Mantido por [João Junior](https://github.com/juniordev830).
+
+
+### Entrada via pipe
+
+Use `-` para ler um lote JSON UTF-8 da entrada padrão, sem exigir que o analisador grave uma cópia da entrada em disco:
+
+```bash
+cat examples/textos.json | python -m src.report - --format csv
+cat examples/textos.json | python -m src.report examples/textos.json --baseline -
+```
+
+A entrada padrão pode fornecer o lote atual ou a referência, mas não ambos na mesma execução. O mesmo limite de 2.000.000 bytes e as mesmas regras de validação se aplicam a arquivos e pipes.
