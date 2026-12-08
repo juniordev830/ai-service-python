@@ -92,8 +92,12 @@ def compare_texts(current: list[str], baseline: list[str]) -> dict[str, Any]:
     Shares use analyzed samples, excluding empty entries. An empty side has
     no defined percentage; do not imply a zero rate or a measured change.
     """
-    current_summary = summarize_texts(current)
-    baseline_summary = summarize_texts(baseline)
+    return _compare_summaries(summarize_texts(current), summarize_texts(baseline))
+
+
+def _compare_summaries(
+    current_summary: dict[str, Any], baseline_summary: dict[str, Any]
+) -> dict[str, Any]:
     changes = {}
     for label in SENTIMENT_LABELS:
         current_count = current_summary["sentiments"][label]
@@ -163,15 +167,21 @@ def cli_main(argv: Sequence[str] | None = None) -> int:
     if args.input == args.baseline == "-":
         parser.error("Standard input can supply either input or baseline, not both")
 
-    def read_source(source: str) -> list[str]:
-        return read_texts(sys.stdin.buffer) if source == "-" else load_texts(Path(source))
+    def summarize_source(source: str, role: str) -> dict[str, Any]:
+        try:
+            texts = read_texts(sys.stdin.buffer) if source == "-" else load_texts(Path(source))
+            return summarize_texts(texts)
+        except OSError as exc:
+            # OSError's string may include the caller's local file path.
+            parser.exit(2, f"Error: {role}: unable to read batch ({exc.strerror or 'I/O error'})\n")
+        except (ValueError, TypeError) as exc:
+            parser.exit(2, f"Error: {role}: {exc}\n")
 
-    try:
-        texts = read_source(args.input)
-        summary = (compare_texts(texts, read_source(args.baseline))
-                   if args.baseline is not None else summarize_texts(texts))
-    except (ValueError, TypeError, OSError) as exc:
-        parser.exit(2, f"Error: {exc}\n")
+    current = summarize_source(args.input, "input")
+    summary = (
+        _compare_summaries(current, summarize_source(args.baseline, "baseline"))
+        if args.baseline is not None else current
+    )
 
     if args.format == "csv":
         print(report_to_csv(summary), end="")

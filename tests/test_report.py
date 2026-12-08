@@ -172,3 +172,39 @@ def test_stdin_reuses_size_and_format_validation(payload, message):
     assert result.returncode == 2
     assert not result.stdout
     assert message in result.stderr
+
+
+@pytest.mark.parametrize(("payload", "message"), [
+    (b'{"note":"MARCADOR_FICTICIO"}', b"root must be a list"),
+    (json.dumps(["x" * 10_001]).encode(), b"10000"),
+])
+def test_compare_identifies_invalid_stdin_baseline_without_exposing_source(
+    tmp_path, payload, message
+):
+    current = tmp_path / "current.json"
+    current.write_text('["good"]', encoding="utf-8")
+    result = run_cli(str(current), "--baseline", "-", payload=payload)
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert b"Error: baseline:" in result.stderr
+    assert message in result.stderr
+    assert b"MARCADOR_FICTICIO" not in result.stderr
+
+
+def test_compare_reports_invalid_input_before_opening_baseline(tmp_path):
+    missing = tmp_path / "DO_NOT_SHOW_PATH.json"
+    result = run_cli("-", "--baseline", str(missing), payload=b"[42]")
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert b"Error: input:" in result.stderr
+    assert b"must be a string" in result.stderr
+    assert b"DO_NOT_SHOW_PATH" not in result.stderr
+
+
+def test_compare_identifies_missing_baseline_without_exposing_path(tmp_path):
+    missing = tmp_path / "DO_NOT_SHOW_PATH.json"
+    result = run_cli("-", "--baseline", str(missing), payload=b'["good"]')
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert b"Error: baseline:" in result.stderr
+    assert b"DO_NOT_SHOW_PATH" not in result.stderr
