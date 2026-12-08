@@ -104,7 +104,9 @@ os percentuais de cada lote e a variação em **pontos percentuais** (atual meno
 anterior). Textos vazios não entram no denominador. Sem textos analisados em
 um dos lotes, seu percentual e a variação são `null`, pois não há taxa a comparar.
 Os percentuais são arredondados para duas casas e podem não somar exatamente 100.
-Cada arquivo conserva os limites de tamanho e quantidade do relatório simples.
+Cada lote conserva os limites de tamanho e quantidade do relatório simples.
+Em caso de erro, o diagnóstico identifica `input` (lote atual) ou `baseline`
+(lote de referência), sem mostrar os textos nem o caminho local.
 Nenhum texto original é incluído; as variações são descritivas, sem indicar
 significância estatística ou melhora de qualidade. Sem `--baseline`, a saída
 original do relatório permanece a mesma.
