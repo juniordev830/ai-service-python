@@ -115,9 +115,21 @@ def _compare_summaries(
                 if current_rate is not None and baseline_rate is not None else None
             ),
         }
+    # Use the same percentages throughout a comparison, without changing
+    # the standalone summary's historical zero convention for empty batches.
     return {
-        "current": current_summary,
-        "baseline": baseline_summary,
+        "current": {
+            **current_summary,
+            "sentiment_percentages": {
+                label: change["current_percent"] for label, change in changes.items()
+            },
+        },
+        "baseline": {
+            **baseline_summary,
+            "sentiment_percentages": {
+                label: change["baseline_percent"] for label, change in changes.items()
+            },
+        },
         "changes": changes,
         "notice": "Descriptive heuristic comparison; not statistical significance or a quality score.",
     }

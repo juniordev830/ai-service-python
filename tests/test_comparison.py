@@ -1,6 +1,8 @@
 """Batch comparisons must retain privacy and use comparable denominators."""
 
 import json
+import subprocess
+import sys
 
 import pytest
 
@@ -21,7 +23,9 @@ def test_different_batch_sizes_compare_shares_not_just_counts():
 @pytest.mark.parametrize("current,baseline", [([], ["good"]), (["bad"], [" "]), ([], [])])
 def test_empty_batches_have_undefined_rates_and_changes(current, baseline):
     report = compare_texts(current, baseline)
-    for change in report["changes"].values():
+    for label, change in report["changes"].items():
+        assert report["current"]["sentiment_percentages"][label] == change["current_percent"]
+        assert report["baseline"]["sentiment_percentages"][label] == change["baseline_percent"]
         assert change["percentage_point_delta"] is None
         if not report["current"]["analyzed"]:
             assert change["current_percent"] is None
@@ -59,3 +63,23 @@ def test_cli_comparison_and_missing_baseline(tmp_path, capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "Error:" in captured.err
+
+@pytest.mark.parametrize("current,baseline", [([], ["good"]), (["bad"], [" "]), ([], [])])
+def test_comparative_cli_exports_the_same_undefined_rate_in_both_sections(tmp_path, current, baseline):
+    baseline_file = tmp_path / "baseline-ficticio.json"
+    baseline_file.write_text(json.dumps(baseline), encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-m", "src.report", "-", "--baseline", str(baseline_file)],
+        input=json.dumps(current), text=True, capture_output=True, timeout=10, check=True,
+    )
+    report = json.loads(result.stdout)
+    assert result.stderr == ""
+    for lot, rate in (("current", "current_percent"), ("baseline", "baseline_percent")):
+        assert report[lot]["sentiment_percentages"] == {
+            label: change[rate] for label, change in report["changes"].items()
+        }
+        if not report[lot]["analyzed"]:
+            assert list(report[lot]["sentiment_percentages"].values()) == [None, None, None]
+            assert list(report[lot]["sentiments"].values()) == [0, 0, 0]
+            assert report[lot]["median_text_words"] is None
+    assert all(change["percentage_point_delta"] is None for change in report["changes"].values())
