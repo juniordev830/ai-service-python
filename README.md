@@ -102,7 +102,9 @@ python -m src.report examples/textos.json --baseline lote-anterior.json
 A saída inclui os dois resumos e, para cada sentimento, a diferença de contagem,
 os percentuais de cada lote e a variação em **pontos percentuais** (atual menos
 anterior). Textos vazios não entram no denominador. Sem textos analisados em
-um dos lotes, seu percentual e a variação são `null`, pois não há taxa a comparar.
+um dos lotes, seu percentual é `null` tanto no resumo desse lote quanto em
+`changes`, e a variação em pontos percentuais também é `null`. Não há taxa
+a comparar.
 Os percentuais são arredondados para duas casas e podem não somar exatamente 100.
 Cada lote conserva os limites de tamanho e quantidade do relatório simples.
 Em caso de erro, o diagnóstico identifica `input` (lote atual) ou `baseline`
