@@ -19,7 +19,9 @@ flowchart TD
     D("Resumo e comparação opcional<br/>src/report.py")
     E("Relatório no terminal<br/>JSON ou CSV")
     A -->|"alimenta"| B
-    B -->|"carrega e envia textos para"| C
+    %% import-map:start
+    B -->|"importa"| C
+    %% import-map:end
     C -->|"fornece métricas ao"| D
     D -->|"formata"| E
   end
@@ -29,6 +31,8 @@ flowchart TD
   class E output
   style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
 ```
+
+As setas **importa** são geradas a partir de imports estáticos entre arquivos Python diretamente em `src/`. Os demais vínculos são documentados manualmente. Rode `python tools/update_architecture.py` para atualizar o bloco, ou acrescente `--check` para conferir sem gravar. Em mudanças relevantes na `main`, o GitHub Actions gera um patch quando necessário e tenta abrir um PR de atualização, conforme a política do repositório. Não há gravação direta na `main`.
 
 ## Funcionalidades atuais
 
