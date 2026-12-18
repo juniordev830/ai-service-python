@@ -4,6 +4,32 @@
 
 Módulo Python experimental para análise básica de texto e processamento em lote. O ponto de entrada `src/main.py` é uma biblioteca/exemplo executável por terminal. O analisador usa apenas a biblioteca padrão; `requirements.txt` contém a dependência de testes.
 
+## Mapa da arquitetura
+
+<!-- mapa-arquitetura: referencia-2026-12-17 -->
+
+O [relatório de lotes](src/report.py) reaproveita o [analisador de texto](src/main.py). Os arquivos são processados localmente por regras; não há modelo treinado nem serviço web neste módulo.
+
+```mermaid
+flowchart TD
+  subgraph MAPA["Fluxo do projeto"]
+    A("Lote JSON ou stdin<br/>examples/textos.json")
+    B("CLI e leitura de lotes<br/>src/report.py")
+    C("Análise de textos em lote<br/>batch_analyze em src/main.py")
+    D("Resumo e comparação opcional<br/>src/report.py")
+    E("Relatório no terminal<br/>JSON ou CSV")
+    A -->|"alimenta"| B
+    B -->|"carrega e envia textos para"| C
+    C -->|"fornece métricas ao"| D
+    D -->|"formata"| E
+  end
+  classDef card fill:#f1f3ff,stroke:#8b80ad,color:#222440
+  classDef output fill:#e6f4ea,stroke:#82a993,color:#20362b
+  class A,B,C,D card
+  class E output
+  style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
+```
+
 ## Funcionalidades atuais
 
 - Rejeita texto vazio.
