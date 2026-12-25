@@ -2,7 +2,7 @@
 
 **Navegação** · [Funcionalidades atuais](#funcionalidades-atuais) · [Requisitos](#requisitos) · [Instalação](#instalação) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
 
-Módulo Python experimental para análise básica de texto e processamento em lote. O ponto de entrada `src/main.py` é uma biblioteca/exemplo executável por terminal. O analisador usa apenas a biblioteca padrão; `requirements.txt` contém a dependência de testes.
+Versão **0.1.0** — módulo Python experimental para análise básica de texto e processamento em lote. O ponto de entrada `src/main.py` é uma biblioteca/exemplo executável por terminal. O analisador usa apenas a biblioteca padrão; `requirements.txt` contém a dependência de testes.
 
 ## Mapa da arquitetura
 
@@ -14,7 +14,7 @@ O [relatório de lotes](src/report.py) reaproveita o [analisador de texto](src/m
 flowchart TD
   subgraph MAPA["Fluxo do projeto"]
     A("Lote JSON ou stdin<br/>examples/textos.json")
-    B("CLI e leitura de lotes<br/>src/report.py")
+    B("CLI e validação de lotes<br/>src/report.py")
     C("Análise de textos em lote<br/>batch_analyze em src/main.py")
     D("Resumo e comparação opcional<br/>src/report.py")
     E("Relatório no terminal<br/>JSON ou CSV")
@@ -118,7 +118,7 @@ python -m src.report examples/textos.json
 python -m pytest tests/test_report.py -q
 ```
 
-A saída é um objeto JSON. Por padrão, **o relatório não reproduz os textos originais**, ajudando a reduzir exposição acidental ao compartilhar estatísticas. O arquivo de entrada deve ser JSON UTF-8 (com ou sem BOM UTF-8; UTF-16 não é aceito), existir localmente, ter no máximo 2 MB, conter no máximo 100 entradas e cada texto precisa respeitar o limite do analisador (10.000 caracteres).
+A saída é um objeto JSON. Por padrão, **o relatório não reproduz os textos originais**, ajudando a reduzir exposição acidental ao compartilhar estatísticas. O arquivo de entrada deve ser regular, sem link simbólico final, em JSON UTF-8 (com ou sem BOM UTF-8; UTF-16 não é aceito), existir localmente, ter no máximo 2 MB, conter no máximo 100 entradas e cada texto precisa respeitar o limite do analisador (10.000 caracteres).
 
 O método continua sendo uma **heurística de léxico**, não um modelo de linguagem treinado nem uma classificação confiável para decisões importantes. O programa não recebe dados pela rede e não persiste relatórios automaticamente. Ao usar exemplos próprios, evite dados pessoais ou confidenciais.
 
@@ -181,3 +181,43 @@ cat examples/textos.json | python -m src.report examples/textos.json --baseline 
 ```
 
 A entrada padrão pode fornecer o lote atual ou a referência, mas não ambos na mesma execução. O mesmo limite de 2.000.000 bytes e as mesmas regras de validação se aplicam a arquivos e pipes.
+
+
+## Integridade e pacote fonte local
+
+Entradas com Unicode incompleto (por exemplo, um substituto UTF-16 isolado
+em um escape JSON) são recusadas sem revelar o texto. A API original
+preserva conteúdo Unicode válido no resultado individual; use a saída
+agregada ao compartilhar métricas. Arquivos regulares são verificados antes
+e depois da abertura; em plataformas com suporte a abertura sem
+seguir links e não bloqueante, a troca final por FIFO ou link simbólico é mitigada.
+Use diretórios privados confiáveis: não há garantia contra alterações
+hostis de diretórios ancestrais ou mudanças concorrentes de conteúdo.
+O relatório não transmite ou grava dados de entrada.
+
+Com Python 3.11+ e pytest instalado:
+
+```sh
+python tools/package_source.py
+python tools/verify_source.py
+python tools/benchmark.py
+```
+
+O ZIP versionado contém somente código, documentação, exemplos e testes
+explicitamente listados; não incorpora intérprete, bibliotecas de terceiros
+ou textos pessoais. Verifique identidade de duas gerações, integridade e
+testes completos na extração, incluindo JSON, CSV e equivalência do pipe.
+O destino existente não é sobrescrito. Para reverter, use o commit anterior
+em outro checkout com os arquivos de entrada preservados.
+Consulte o [histórico](CHANGELOG.md).
+
+Medição local em Linux/Python 3.12.16: mediana de três execuções após
+aquecimento para lotes sintéticos de 1/50/100 textos de 9.000 caracteres:
+0,505/23,825/48,284 ms. Inclui análise e agregação em memória,
+não inclui I/O ou inicialização. Não constitui medição de precisão
+ou garantia de desempenho.
+
+Não há licença autoral declarada; o pacote é para validação privada,
+sem autorização documentada de redistribuição comercial. A dependência
+pytest é exclusiva dos testes. Classificação heurística não validada;
+não use para decisões sobre pessoas ou como serviço de IA de produção.

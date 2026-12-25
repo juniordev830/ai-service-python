@@ -29,3 +29,10 @@ O escore não representa probabilidade calibrada. Próxima etapa: ampliar corpus
 - [ ] Há teste automatizado quando o módulo comporta execução reproduzível.
 - [ ] Exemplos não contêm credenciais ou dados reais.
 - [ ] A branch pode ser revisada antes de qualquer merge na principal.
+
+## Regressões de integridade
+
+Verifique Unicode incompleto, entrada de arquivo regular, FIFO/links finais,
+limites de bytes e preservação do conteúdo original. Use
+`python tools/verify_source.py` para executar o pacote independente no mesmo
+ambiente de testes, sem instalar dependências de execução adicionais.

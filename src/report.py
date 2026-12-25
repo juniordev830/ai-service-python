@@ -10,12 +10,14 @@ import argparse
 import csv
 import io
 import json
+import os
+import stat
 from pathlib import Path
 from statistics import median
 import sys
 from typing import Any, BinaryIO, Sequence
 
-from .main import batch_analyze
+from .main import batch_analyze, validate_unicode
 
 MAX_INPUT_BYTES = 2_000_000
 SENTIMENT_LABELS = ("positive", "negative", "neutral")
@@ -61,11 +63,19 @@ def summarize_texts(texts: list[str]) -> dict[str, Any]:
 
 def load_texts(path: Path) -> list[str]:
     """Read a local UTF-8 JSON list, size-capped before parsing."""
-    if not path.is_file():
+    if not stat.S_ISREG(path.lstat().st_mode):
         raise ValueError("Input path must reference an existing regular file")
-    if path.stat().st_size > MAX_INPUT_BYTES:
-        raise ValueError(f"Input exceeds {MAX_INPUT_BYTES} bytes")
-    with path.open("rb") as stream:
+    # Do not block if a regular file is replaced by a FIFO after preflight.
+    # On POSIX reject final-component symlink replacement when opening.
+    flags = (os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    fd = os.open(path, flags)
+    with os.fdopen(fd, "rb") as stream:
+        metadata = os.fstat(stream.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError("Input path must reference an existing regular file")
+        if metadata.st_size > MAX_INPUT_BYTES:
+            raise ValueError(f"Input exceeds {MAX_INPUT_BYTES} bytes")
         return read_texts(stream)
 
 
@@ -83,6 +93,8 @@ def read_texts(stream: BinaryIO) -> list[str]:
         raise ValueError("Input JSON root must be a list of strings")
     if any(not isinstance(text, str) for text in data):
         raise ValueError("Every item in input JSON must be a string")
+    for text in data:
+        validate_unicode(text)
     return data
 
 

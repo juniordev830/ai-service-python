@@ -35,3 +35,5 @@ jobs:
           pip-audit -r requirements.txt
       - run: python -m compileall -q src tests
       - run: pytest
+      - name: Verify independent source package
+        run: python tools/verify_source.py

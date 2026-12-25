@@ -26,12 +26,21 @@ MAX_TEXT_CHARACTERS = 10_000
 MAX_BATCH_ITEMS = 100
 
 
+def validate_unicode(text: str) -> None:
+    """Reject incomplete Unicode before analysis or serialization."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("Input contains incomplete Unicode") from None
+
+
 def analyze_text(text: str) -> dict[str, Any]:
     """Return basic metadata and a lexicon-based, explicitly heuristic sentiment."""
     if not isinstance(text, str):
         raise TypeError("text must be a string")
     if len(text) > MAX_TEXT_CHARACTERS:
         raise ValueError(f"text must contain at most {MAX_TEXT_CHARACTERS} characters")
+    validate_unicode(text)
     cleaned_text = text.strip()
     if not cleaned_text:
         raise ValueError("Input text cannot be empty")
