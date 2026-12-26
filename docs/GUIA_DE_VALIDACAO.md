@@ -16,7 +16,7 @@ Registrar o resultado dos testes no PR e conferir se a execução do GitHub Acti
 
 ## Revisão de casos críticos
 
-Verificar textos vazios, negações, acentos decompostos, frases mistas e exportação CSV com caracteres de fórmula; registrar casos de falso positivo/negativo.
+Verificar textos vazios, negações, acentos decompostos, frases mistas, dois-pontos e quebras de linha explícitas versus espaços/tabulações e exportação CSV com caracteres de fórmula; registrar casos de falso positivo/negativo.
 
 ## Limites e próxima entrega
 
