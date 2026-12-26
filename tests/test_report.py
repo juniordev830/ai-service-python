@@ -208,3 +208,18 @@ def test_compare_identifies_missing_baseline_without_exposing_path(tmp_path):
     assert result.stdout == b""
     assert b"Error: baseline:" in result.stderr
     assert b"DO_NOT_SHOW_PATH" not in result.stderr
+
+
+def test_cli_aggregate_respects_line_boundary_and_preserves_source(tmp_path):
+    source = tmp_path / "lines.json"
+    original = json.dumps(["not\ngood", "não\r\nbom", "not good"]).encode()
+    source.write_bytes(original)
+    result = subprocess.run(
+        [sys.executable, "-m", "src.report", str(source)],
+        capture_output=True, check=True, timeout=5,
+    )
+    report = json.loads(result.stdout)
+    assert report["sentiments"] == {"positive": 2, "negative": 1, "neutral": 0}
+    assert b"not\\ngood" not in result.stdout
+    assert "text" not in report
+    assert source.read_bytes() == original

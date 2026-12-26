@@ -20,7 +20,8 @@ _NEGATION_WORDS = {
     "can't", "cannot", "won't",
 }
 _CONTRAST_WORDS = {"but", "however", "mas", "porém", "contudo"}
-_SCOPE_BOUNDARIES = ".!?;,。！？；，"
+# Explicit field/line separators end a negation window; spaces and tabs do not.
+_SCOPE_BOUNDARIES = ".!?;,:。！？；，：\r\n\x85\u2028\u2029"
 _TOKENS = re.compile(rf"\w+(?:['’]\w+)?|[{re.escape(_SCOPE_BOUNDARIES)}]")
 MAX_TEXT_CHARACTERS = 10_000
 MAX_BATCH_ITEMS = 100
@@ -46,7 +47,8 @@ def analyze_text(text: str) -> dict[str, Any]:
         raise ValueError("Input text cannot be empty")
 
     words = cleaned_text.split()
-    # Keep sentence punctuation as tokens so negation does not leak across sentences.
+    # Keep sentence punctuation and line separators as tokens so negation
+    # does not cross these explicit boundaries.
     # Canonically equivalent accents must match the same lexicon entries.
     # Keep the original cleaned text in the response.
     normalized_text = unicodedata.normalize("NFC", cleaned_text.casefold())

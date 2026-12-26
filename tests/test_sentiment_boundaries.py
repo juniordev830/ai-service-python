@@ -64,3 +64,18 @@ def test_batch_size_and_item_types():
         batch_analyze(["ok"] * (MAX_BATCH_ITEMS + 1))
     with pytest.raises(TypeError):
         batch_analyze(["good", 123])
+
+
+@pytest.mark.parametrize("separator", ["\n", "\r", "\r\n", "\u0085", "\u2028", "\u2029", ":", "："])
+def test_negation_does_not_cross_explicit_line_or_clause_boundary(separator):
+    # Separate fields/lines are distinct scope segments in this heuristic.
+    sample = f"not{separator}good"
+    result = analyze_text(sample)
+    assert result["sentiment"] == "positive"
+    assert result["text"] == sample
+    assert analyze_text(f"não{separator}ruim")["sentiment"] == "negative"
+
+
+def test_inline_whitespace_keeps_negation_scope():
+    assert analyze_text("not\tgood")["sentiment"] == "negative"
+    assert analyze_text("not   good")["sentiment"] == "negative"
