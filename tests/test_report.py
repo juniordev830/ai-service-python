@@ -166,7 +166,7 @@ def test_stdin_as_baseline_and_rejects_double_pipe(tmp_path):
 @pytest.mark.parametrize(("payload", "message"), [
     (b" " * (MAX_INPUT_BYTES + 1), b"Input exceeds"),
     (b"{bad JSON}", b"valid UTF-8 JSON"),
-])
+], ids=["oversize", "malformed"])
 def test_stdin_reuses_size_and_format_validation(payload, message):
     result = run_cli("-", payload=payload)
     assert result.returncode == 2

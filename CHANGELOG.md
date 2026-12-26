@@ -2,6 +2,9 @@
 
 ## Não publicado
 
+- Recusa o relatório se houver alteração detectável de identidade, tamanho ou
+  metadados do arquivo durante a leitura, sem revelar o caminho ou conteúdo.
+
 - Encerra a janela de negação em quebras de linha explícitas e dois-pontos,
   inclusive variantes Unicode; preserva o texto original e os agregados sem
   exposição do conteúdo. Espaços e tabulações mantêm a regra anterior.

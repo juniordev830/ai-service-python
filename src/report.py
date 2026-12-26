@@ -61,9 +61,16 @@ def summarize_texts(texts: list[str]) -> dict[str, Any]:
     }
 
 
+def _file_snapshot(metadata: os.stat_result) -> tuple[int, ...]:
+    """Identify a file and detect ordinary changes without exposing its path."""
+    return (metadata.st_dev, metadata.st_ino, metadata.st_size,
+            metadata.st_mtime_ns, metadata.st_ctime_ns)
+
+
 def load_texts(path: Path) -> list[str]:
     """Read a local UTF-8 JSON list, size-capped before parsing."""
-    if not stat.S_ISREG(path.lstat().st_mode):
+    initial = path.lstat()
+    if not stat.S_ISREG(initial.st_mode):
         raise ValueError("Input path must reference an existing regular file")
     # Do not block if a regular file is replaced by a FIFO after preflight.
     # On POSIX reject final-component symlink replacement when opening.
@@ -74,9 +81,21 @@ def load_texts(path: Path) -> list[str]:
         metadata = os.fstat(stream.fileno())
         if not stat.S_ISREG(metadata.st_mode):
             raise ValueError("Input path must reference an existing regular file")
+        snapshot = _file_snapshot(metadata)
+        if _file_snapshot(initial) != snapshot:
+            raise ValueError("Input file changed during read")
         if metadata.st_size > MAX_INPUT_BYTES:
             raise ValueError(f"Input exceeds {MAX_INPUT_BYTES} bytes")
-        return read_texts(stream)
+        texts = read_texts(stream)
+        if _file_snapshot(os.fstat(stream.fileno())) != snapshot:
+            raise ValueError("Input file changed during read")
+        try:
+            current = path.lstat()
+        except FileNotFoundError:
+            raise ValueError("Input file changed during read") from None
+        if not stat.S_ISREG(current.st_mode) or _file_snapshot(current) != snapshot:
+            raise ValueError("Input file changed during read")
+        return texts
 
 
 def read_texts(stream: BinaryIO) -> list[str]:

@@ -14,7 +14,7 @@ O [relatório de lotes](src/report.py) reaproveita o [analisador de texto](src/m
 flowchart TD
   subgraph MAPA["Fluxo do projeto"]
     A("Lote JSON ou stdin<br/>examples/textos.json")
-    B("CLI e validação de lotes<br/>src/report.py")
+    B("CLI e verificação de leitura/validação<br/>src/report.py")
     C("Análise de textos em lote<br/>batch_analyze em src/main.py")
     D("Resumo e comparação opcional<br/>src/report.py")
     E("Relatório no terminal<br/>JSON ou CSV")
@@ -193,8 +193,13 @@ preserva conteúdo Unicode válido no resultado individual; use a saída
 agregada ao compartilhar métricas. Arquivos regulares são verificados antes
 e depois da abertura; em plataformas com suporte a abertura sem
 seguir links e não bloqueante, a troca final por FIFO ou link simbólico é mitigada.
-Use diretórios privados confiáveis: não há garantia contra alterações
-hostis de diretórios ancestrais ou mudanças concorrentes de conteúdo.
+Para entradas em arquivo, a identidade, o tamanho e as datas de modificação
+e mudança de metadados são comparados antes/depois da abertura e após a leitura.
+Uma alteração detectada recusa o relatório inteiro sem imprimir o caminho
+nem o texto. Isso não fornece uma captura atômica: use diretórios privados
+confiáveis e evite gravações simultâneas, pois mudanças furtivas ou posteriores
+à verificação e trocas hostis de diretórios ancestrais não são garantidamente
+detectadas. Os dois lotes de uma comparação são verificados separadamente.
 O relatório não transmite ou grava dados de entrada.
 
 Com Python 3.11+ e pytest instalado:
