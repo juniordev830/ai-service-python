@@ -62,3 +62,55 @@ def test_valid_unicode_is_preserved():
     text = "ótimo 👩‍💻"
     assert analyze_text(text)["text"] == text
     assert summarize_texts([text])["sentiments"]["positive"] == 1
+
+
+def test_reject_same_size_edit_during_read(tmp_path, monkeypatch, capsys):
+    from src import report
+    source = tmp_path / "synthetic.json"
+    source.write_bytes(b'["good"]')
+    original_reader = report.read_texts
+
+    def edit_after_read(stream):
+        texts = original_reader(stream)
+        source.write_bytes(b'["nice"]')
+        # Force a deterministic detectable timestamp change on coarse filesystems.
+        timestamp = source.stat().st_mtime_ns
+        os.utime(source, ns=(timestamp, timestamp + 2_000_000_000))
+        return texts
+
+    monkeypatch.setattr(report, "read_texts", edit_after_read)
+    with pytest.raises(ValueError, match="changed"):
+        load_texts(source)
+    assert source.read_bytes() == b'["nice"]'
+    # The CLI must fail without emitting an aggregate or the path.
+    with pytest.raises(SystemExit) as error:
+        report.cli_main([str(source)])
+    captured = capsys.readouterr()
+    assert error.value.code == 2
+    assert captured.out == ""
+    assert "input: Input file changed" in captured.err
+    assert str(source) not in captured.err
+    assert "nice" not in captured.err
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX open-file rename")
+def test_reject_replaced_file_after_read(tmp_path, monkeypatch):
+    from src import report
+    source = tmp_path / "synthetic.json"
+    source.write_bytes(b'["good"]')
+    replacement = tmp_path / "replacement.json"
+    replacement.write_bytes(b'["nice"]')
+    previous = tmp_path / "previous.json"
+    original_reader = report.read_texts
+
+    def replace_after_read(stream):
+        texts = original_reader(stream)
+        source.rename(previous)
+        replacement.rename(source)
+        return texts
+
+    monkeypatch.setattr(report, "read_texts", replace_after_read)
+    with pytest.raises(ValueError, match="changed"):
+        load_texts(source)
+    assert source.read_bytes() == b'["nice"]'
+    assert previous.read_bytes() == b'["good"]'
