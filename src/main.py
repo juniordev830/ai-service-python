@@ -17,7 +17,8 @@ _NEGATIVE_WORDS = {
 _NEGATION_WORDS = {
     "not", "no", "never", "não", "nao", "nunca", "nem",
     "don't", "doesn't", "didn't", "isn't", "wasn't", "weren't",
-    "can't", "cannot", "won't",
+    "can't", "cannot", "won't", "aren't", "haven't", "hasn't", "hadn't",
+    "couldn't", "wouldn't", "shouldn't", "mustn't", "needn't", "mightn't",
 }
 _CONTRAST_WORDS = {"but", "however", "mas", "porém", "contudo"}
 # Explicit field/line separators end a negation window; spaces and tabs do not.

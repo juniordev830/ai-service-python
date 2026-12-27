@@ -79,3 +79,25 @@ def test_negation_does_not_cross_explicit_line_or_clause_boundary(separator):
 def test_inline_whitespace_keeps_negation_scope():
     assert analyze_text("not\tgood")["sentiment"] == "negative"
     assert analyze_text("not   good")["sentiment"] == "negative"
+
+
+@pytest.mark.parametrize("contraction", [
+    "aren't", "haven't", "hasn't", "hadn't", "couldn't", "wouldn't",
+    "shouldn't", "mustn't", "needn't", "mightn't",
+])
+@pytest.mark.parametrize("apostrophe", ["'", "’"])
+def test_common_negative_contractions_share_the_same_scope(contraction, apostrophe):
+    contraction = contraction.replace("'", apostrophe)
+    assert analyze_text(f"{contraction} good")["sentiment"] == "negative"
+    assert analyze_text(f"{contraction} bad")["sentiment"] == "positive"
+    assert analyze_text(f"{contraction}. good")["sentiment"] == "positive"
+    assert analyze_text(f"{contraction} one two three good")["sentiment"] == "positive"
+
+
+def test_negative_contraction_in_aggregate_report_preserves_privacy():
+    from src.report import summarize_texts
+
+    samples = ["The synthetic tests haven't been good.", "The fictional demo shouldn't be bad."]
+    result = summarize_texts(samples)
+    assert result["sentiments"] == {"positive": 1, "negative": 1, "neutral": 0}
+    assert all(sample not in str(result) for sample in samples)

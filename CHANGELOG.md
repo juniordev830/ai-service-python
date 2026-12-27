@@ -2,6 +2,8 @@
 
 ## Não publicado
 
+- Reconhece contrações negativas inglesas adicionais no léxico, preservando a janela de negação e seus limites.
+
 - Recusa o relatório se houver alteração detectável de identidade, tamanho ou
   metadados do arquivo durante a leitura, sem revelar o caminho ou conteúdo.
 
