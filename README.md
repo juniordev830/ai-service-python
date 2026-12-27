@@ -41,7 +41,7 @@ As setas **importa** são geradas a partir de imports estáticos entre arquivos 
 - Conta palavras.
 - Estima sentimento por um pequeno léxico positivo/negativo em inglês e português.
 - Trata acentos Unicode compostos e decompostos de forma equivalente, preservando o texto original na resposta (exceto espaços externos).
-- Considera negações simples (`not`, `never`, `não`, `nao`, `nunca`) e contrações comuns em inglês (`don't`, `isn't`, `can't`) em uma janela curta e reinicia o escopo em pontuação, incluindo dois-pontos e variantes de largura completa, quebras de linha explícitas (LF, CR, CRLF, NEL, LS e PS) ou conectores de contraste. Espaços e tabulações não encerram o escopo. Identificadores como `good_news` e `bom2` são tratados como tokens inteiros.
+- Considera negações simples (`not`, `never`, `não`, `nao`, `nunca`) e contrações comuns em inglês (`don't`, `isn't`, `can't`, `aren't`, `haven't`, `hasn't`, `hadn't`, `couldn't`, `wouldn't`, `shouldn't`, `mustn't`, `needn't`, `mightn't`, com apóstrofo reto ou curvo) em uma janela curta e reinicia o escopo em pontuação, incluindo dois-pontos e variantes de largura completa, quebras de linha explícitas (LF, CR, CRLF, NEL, LS e PS) ou conectores de contraste. Espaços e tabulações não encerram o escopo. Identificadores como `good_news` e `bom2` são tratados como tokens inteiros.
 - Informa um escore heurístico (`confidence`) e o método usado; esse escore não é uma probabilidade calibrada.
 - Processa uma lista de textos, ignorando itens vazios. Cada texto pode ter até **10.000 caracteres** e cada lote pode conter até **100 itens**, para limitar o trabalho por chamada.
 
