@@ -2,6 +2,16 @@
 
 ## Não publicado
 
+- Acrescenta diagnóstico opcional de repetições exatas após retirar espaços externos, sem deduplicar os resultados.
+
+- Adiciona faixas opcionais de comprimento de texto ao relatório JSON, inclusive em comparações.
+
+- Protege montagem do ZIP contra fontes excessivas, alterações detectáveis e publicação incompleta.
+
+- Adiciona diagnóstico JSON opcional de evidência lexical, distinguindo neutralidade equilibrada e ausência de termos sem expor os textos; preserva o formato padrão.
+
+- Encerra o escopo da negação também em ponto final de largura completa e nos separadores de linha VT, FF, FS, GS e RS, mantendo as tabulações horizontais.
+
 - Reconhece contrações negativas inglesas adicionais no léxico, preservando a janela de negação e seus limites.
 
 - Recusa o relatório se houver alteração detectável de identidade, tamanho ou

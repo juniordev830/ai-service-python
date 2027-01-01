@@ -101,3 +101,9 @@ def test_negative_contraction_in_aggregate_report_preserves_privacy():
     result = summarize_texts(samples)
     assert result["sentiments"] == {"positive": 1, "negative": 1, "neutral": 0}
     assert all(sample not in str(result) for sample in samples)
+
+
+@pytest.mark.parametrize('separator', ['\v', '\f', '\x1c', '\x1d', '\x1e', '．'])
+def test_additional_line_and_fullwidth_period_boundaries(separator):
+    assert analyze_text(f'not{separator}good')['sentiment'] == 'positive'
+    assert analyze_text(f'não{separator}ruim')['sentiment'] == 'negative'

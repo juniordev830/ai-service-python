@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from src.report import MAX_INPUT_BYTES, cli_main, load_texts, summarize_texts
+from src.report import MAX_INPUT_BYTES, cli_main, compare_texts, load_texts, summarize_texts
 
 
 def test_mixed_sentiments_and_empty_items_are_counted():
@@ -223,3 +223,118 @@ def test_cli_aggregate_respects_line_boundary_and_preserves_source(tmp_path):
     assert b"not\\ngood" not in result.stdout
     assert "text" not in report
     assert source.read_bytes() == original
+
+
+def test_cli_aggregate_respects_additional_line_boundaries_and_fullwidth_period():
+    samples = ['not\vgood', 'not\fgood', 'not\x1cgood', 'not\x1dgood',
+               'not\x1egood', 'not．good', 'not good']
+    result = run_cli('-', payload=json.dumps(samples).encode('utf-8'))
+    assert result.returncode == 0
+    report = json.loads(result.stdout)
+    assert report['sentiments'] == {
+        'positive': 6, 'negative': 1, 'neutral': 0,
+    }
+    assert 'text' not in report
+    assert all(json.dumps(sample, ensure_ascii=False).encode('utf-8')
+               not in result.stdout for sample in samples)
+
+
+def test_evidence_distinguishes_no_matches_balanced_and_directional():
+    report = summarize_texts(["texto fictício", "good but bad", "not bad", " ", "bad"], include_evidence=True)
+    assert report["lexicon_evidence"] == {
+        "unmatched": 1, "balanced": 1, "directional": 2,
+    }
+    assert report["sentiments"] == {"positive": 1, "negative": 1, "neutral": 2}
+    assert "lexicon_evidence" not in summarize_texts(["good"])
+    assert summarize_texts([], include_evidence=True)["lexicon_evidence"] == {
+        "unmatched": 0, "balanced": 0, "directional": 0,
+    }
+
+
+def test_cli_evidence_comparison_private_and_json_only(tmp_path):
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text('["confidential fictitious", "good"]', encoding="utf-8")
+    before = baseline.read_bytes()
+    args = [sys.executable, "-m", "src.report", "-", "--baseline", str(baseline), "--evidence"]
+    result = subprocess.run(args, input='["not good but great", "private synthetic"]',
+                            text=True, capture_output=True, timeout=10, check=True)
+    report = json.loads(result.stdout)
+    assert report["current"]["lexicon_evidence"] == {"unmatched": 1, "balanced": 1, "directional": 0}
+    assert report["baseline"]["lexicon_evidence"] == {"unmatched": 1, "balanced": 0, "directional": 1}
+    assert "private synthetic" not in result.stdout
+    assert "confidential fictitious" not in result.stdout
+    assert baseline.read_bytes() == before
+    result = subprocess.run(args + ["--format", "csv"], input='[]', text=True,
+                            capture_output=True, timeout=10)
+    assert result.returncode == 2
+    assert result.stdout == ""
+
+
+def test_length_bands_boundaries_and_empty_inputs():
+    samples = ["fictício " * n for n in (1, 10, 11, 50, 51)] + [" "]
+    report = summarize_texts(samples, include_length_bands=True)
+    assert report["word_count_bands"] == {"1-10": 2, "11-50": 2, "51+": 1}
+    assert sum(report["word_count_bands"].values()) == report["analyzed"]
+    assert "word_count_bands" not in summarize_texts(samples)
+    compared = compare_texts(samples, [], include_length_bands=True)
+    assert compared["current"]["word_count_bands"] == report["word_count_bands"]
+    assert compared["baseline"]["word_count_bands"] == {"1-10": 0, "11-50": 0, "51+": 0}
+    assert summarize_texts([], include_length_bands=True)["word_count_bands"] == {
+        "1-10": 0, "11-50": 0, "51+": 0,
+    }
+
+
+def test_cli_length_bands_comparison_and_validation(tmp_path):
+    baseline = tmp_path / "baseline.json"
+    original = b'["fictional sample"]'
+    baseline.write_bytes(original)
+    payload = json.dumps(["private synthetic marker", "sample " * 51, ""]).encode()
+    args = ["-", "--baseline", str(baseline), "--length-bands", "--evidence"]
+    result = run_cli(*args, payload=payload)
+    assert result.returncode == 0
+    report = json.loads(result.stdout)
+    assert report["current"]["word_count_bands"] == {"1-10": 1, "11-50": 0, "51+": 1}
+    assert report["baseline"]["word_count_bands"] == {"1-10": 1, "11-50": 0, "51+": 0}
+    assert b"private synthetic" not in result.stdout
+    assert baseline.read_bytes() == original
+    for extra, invalid in [(["--format", "csv"], payload), ([], b'["sample", 42]')]:
+        failed = run_cli(*args, *extra, payload=invalid)
+        assert failed.returncode == 2
+        assert not failed.stdout
+
+
+def test_duplicate_summary_exact_trimmed_and_case_sensitive():
+    samples = [" good ", "good", "GOOD", "a\u0301", "á", "good", " ", "x", "x"]
+    expected = {"unique_texts": 5, "duplicate_groups": 2, "repeated_entries": 3}
+    report = summarize_texts(samples, include_duplicates=True)
+    assert report["duplicates"] == expected
+    assert report["analyzed"] == expected["unique_texts"] + expected["repeated_entries"]
+    assert report["sentiments"] == summarize_texts(samples)["sentiments"]
+    assert "duplicates" not in summarize_texts(samples)
+    assert summarize_texts([], include_duplicates=True)["duplicates"] == {
+        "unique_texts": 0, "duplicate_groups": 0, "repeated_entries": 0,
+    }
+    compared = compare_texts(samples, ["x", "x"], include_duplicates=True)
+    assert compared["current"]["duplicates"] == expected
+    assert compared["baseline"]["duplicates"]["repeated_entries"] == 1
+
+
+def test_cli_duplicate_summary_private_json_only(tmp_path):
+    baseline = tmp_path / "baseline.json"
+    original = b'["private fake marker", "private fake marker"]'
+    baseline.write_bytes(original)
+    args = ["-", "--baseline", str(baseline), "--duplicates", "--evidence"]
+    payload = b'[" example ", "example", "", "other example"]'
+    result = run_cli(*args, payload=payload)
+    assert result.returncode == 0
+    report = json.loads(result.stdout)
+    assert report["current"]["duplicates"] == {
+        "unique_texts": 2, "duplicate_groups": 1, "repeated_entries": 1,
+    }
+    assert report["baseline"]["duplicates"]["repeated_entries"] == 1
+    assert b"private fake marker" not in result.stdout
+    assert b"other example" not in result.stdout
+    assert baseline.read_bytes() == original
+    assert run_cli(*args, "--format", "csv", payload=payload).returncode == 2
+    invalid = run_cli(*args, payload=b'["example", 12]')
+    assert invalid.returncode == 2 and not invalid.stdout

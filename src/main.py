@@ -21,8 +21,9 @@ _NEGATION_WORDS = {
     "couldn't", "wouldn't", "shouldn't", "mustn't", "needn't", "mightn't",
 }
 _CONTRAST_WORDS = {"but", "however", "mas", "porém", "contudo"}
-# Explicit field/line separators end a negation window; spaces and tabs do not.
-_SCOPE_BOUNDARIES = ".!?;,:。！？；，：\r\n\x85\u2028\u2029"
+# Explicit field/line separators (all str.splitlines boundaries) end a
+# negation window; spaces and horizontal tabs do not.
+_SCOPE_BOUNDARIES = ".!?;,:。．！？；，：\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029"
 _TOKENS = re.compile(rf"\w+(?:['’]\w+)?|[{re.escape(_SCOPE_BOUNDARIES)}]")
 MAX_TEXT_CHARACTERS = 10_000
 MAX_BATCH_ITEMS = 100
@@ -36,7 +37,7 @@ def validate_unicode(text: str) -> None:
         raise ValueError("Input contains incomplete Unicode") from None
 
 
-def analyze_text(text: str) -> dict[str, Any]:
+def analyze_text(text: str, *, include_evidence: bool = False) -> dict[str, Any]:
     """Return basic metadata and a lexicon-based, explicitly heuristic sentiment."""
     if not isinstance(text, str):
         raise TypeError("text must be a string")
@@ -96,7 +97,7 @@ def analyze_text(text: str) -> dict[str, Any]:
     # This is a heuristic score, not a statistically calibrated probability.
     confidence = min(0.95, round(0.5 + 0.1 * abs(score), 2))
 
-    return {
+    result = {
         "text": cleaned_text,
         "word_count": len(words),
         "sentiment": sentiment,
@@ -104,9 +105,15 @@ def analyze_text(text: str) -> dict[str, Any]:
         "language": "undetermined",
         "method": "lexicon_heuristic",
     }
+    if include_evidence:
+        result["lexicon_evidence"] = (
+            "unmatched" if not (positive_count or negative_count)
+            else "balanced" if score == 0 else "directional"
+        )
+    return result
 
 
-def batch_analyze(texts: list[str]) -> list[dict[str, Any]]:
+def batch_analyze(texts: list[str], *, include_evidence: bool = False) -> list[dict[str, Any]]:
     """Analyze a list of strings, ignoring empty or whitespace-only samples."""
     if not isinstance(texts, list):
         raise TypeError("texts must be a list of strings")
@@ -119,7 +126,7 @@ def batch_analyze(texts: list[str]) -> list[dict[str, Any]]:
         if len(text) > MAX_TEXT_CHARACTERS:
             raise ValueError(f"texts[{index}] must contain at most {MAX_TEXT_CHARACTERS} characters")
         if text.strip():
-            results.append(analyze_text(text))
+            results.append(analyze_text(text, include_evidence=include_evidence))
     return results
 
 

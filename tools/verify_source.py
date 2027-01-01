@@ -39,6 +39,12 @@ def main():
             raise RuntimeError("unexpected summary")
         if cli(str(fixture), "--format", "csv") != cli("-", "--format", "csv", payload=original):
             raise RuntimeError("inconsistent file/pipe reports")
+        lengths = json.loads(cli("-", "--length-bands", payload=b'["good","bad example"," "]'))
+        if lengths["word_count_bands"] != {"1-10": 2, "11-50": 0, "51+": 0}:
+            raise RuntimeError("unexpected length bands")
+        repeated = json.loads(cli("-", "--duplicates", payload=b'[" good ","good","GOOD"," "]'))
+        if repeated["duplicates"] != {"unique_texts": 2, "duplicate_groups": 1, "repeated_entries": 1}:
+            raise RuntimeError("unexpected duplicate summary")
         if fixture.read_bytes() != original:
             raise RuntimeError("input modified")
         print(f"Source ZIP: {len(data)} bytes SHA-256 {sha256(data).hexdigest()}")
