@@ -15,8 +15,8 @@ flowchart TD
   subgraph MAPA["Fluxo do projeto"]
     A("Lote JSON ou stdin<br/>examples/textos.json")
     B("CLI e verificação de leitura/validação<br/>src/report.py")
-    C("Análise de textos em lote<br/>batch_analyze em src/main.py")
-    D("Resumo e comparação opcional<br/>src/report.py")
+    C("Análise em lote com limites de negação<br/>batch_analyze em src/main.py")
+    D("Resumo, comparação, evidência, faixas e repetições opcionais<br/>src/report.py")
     E("Relatório no terminal<br/>JSON ou CSV")
     A -->|"alimenta"| B
     %% import-map:start
@@ -41,11 +41,11 @@ As setas **importa** são geradas a partir de imports estáticos entre arquivos 
 - Conta palavras.
 - Estima sentimento por um pequeno léxico positivo/negativo em inglês e português.
 - Trata acentos Unicode compostos e decompostos de forma equivalente, preservando o texto original na resposta (exceto espaços externos).
-- Considera negações simples (`not`, `never`, `não`, `nao`, `nunca`) e contrações comuns em inglês (`don't`, `isn't`, `can't`, `aren't`, `haven't`, `hasn't`, `hadn't`, `couldn't`, `wouldn't`, `shouldn't`, `mustn't`, `needn't`, `mightn't`, com apóstrofo reto ou curvo) em uma janela curta e reinicia o escopo em pontuação, incluindo dois-pontos e variantes de largura completa, quebras de linha explícitas (LF, CR, CRLF, NEL, LS e PS) ou conectores de contraste. Espaços e tabulações não encerram o escopo. Identificadores como `good_news` e `bom2` são tratados como tokens inteiros.
+- Considera negações simples (`not`, `never`, `não`, `nao`, `nunca`) e contrações comuns em inglês (`don't`, `isn't`, `can't`, `aren't`, `haven't`, `hasn't`, `hadn't`, `couldn't`, `wouldn't`, `shouldn't`, `mustn't`, `needn't`, `mightn't`, com apóstrofo reto ou curvo) em uma janela curta e reinicia o escopo em pontuação, incluindo dois-pontos, ponto final e variantes de largura completa, quebras de linha e separadores explícitos reconhecidos por `str.splitlines()` (LF, CR, CRLF, VT, FF, FS, GS, RS, NEL, LS e PS) ou conectores de contraste. Espaços e tabulações horizontais não encerram o escopo. Identificadores como `good_news` e `bom2` são tratados como tokens inteiros.
 - Informa um escore heurístico (`confidence`) e o método usado; esse escore não é uma probabilidade calibrada.
 - Processa uma lista de textos, ignorando itens vazios. Cada texto pode ter até **10.000 caracteres** e cada lote pode conter até **100 itens**, para limitar o trabalho por chamada.
 
-A quebra de linha é tratada como limite de campo nesta heurística, mesmo quando o texto é apenas uma frase quebrada visualmente. O resultado não equivale a uma análise sintática.
+Cada separador de linha é tratado como limite de campo nesta heurística, mesmo quando o texto é apenas uma frase quebrada visualmente. O resultado não equivale a uma análise sintática.
 
 O limite de caracteres é conferido na entrada original, inclusive em itens
 compostos apenas por espaços, antes de ignorá-los ou normalizar seus acentos.
@@ -145,6 +145,35 @@ Nenhum texto original é incluído; as variações são descritivas, sem indicar
 significância estatística ou melhora de qualidade. Sem `--baseline`, a saída
 original do relatório permanece a mesma.
 
+### Diagnóstico opcional de evidência lexical
+
+```bash
+python -m src.report examples/textos.json --evidence
+python -m src.report examples/textos.json --baseline lote-anterior.json --evidence
+```
+
+O campo JSON `lexicon_evidence` apresenta três contagens agregadas dos textos
+analisados: `unmatched` (nenhuma palavra reconhecida pelo léxico),
+`balanced` (há termos reconhecidos, mas o saldo após negação é zero) e
+`directional` (saldo positivo ou negativo). Assim, neutralidade sem
+evidência não é confundida com um saldo equilibrado. Textos vazios ficam
+fora das três contagens. Na comparação, cada lote recebe seu diagnóstico.
+O formato padrão permanece inalterado; `--evidence` requer JSON e não
+exporta palavras nem textos. Lotes pequenos ainda podem revelar
+informação por inferência. Evidência lexical não mede precisão, confiança
+calibrada ou qualidade real de classificação.
+
+### Distribuição de tamanho dos textos
+
+`python -m src.report examples/textos.json --length-bands` inclui
+`word_count_bands`: contagens nas faixas inclusivas 1–10, 11–50 e 51+
+palavras (separadas por espaços, segundo a mesma regra de `word_count`).
+Textos vazios são excluídos. As faixas somam o total analisado e são zero
+para um lote vazio. Em comparação, cada lote recebe suas próprias faixas.
+Compatível com `--evidence`, somente JSON; não modifica a saída padrão
+nem divulga textos ou tamanhos individuais. Agregados de lotes pequenos
+ainda podem ser sensíveis; não constituem anonimização ou medida de precisão.
+
 ### Exportar distribuições para planilhas
 
 ```bash
@@ -214,7 +243,12 @@ O ZIP versionado contém somente código, documentação, exemplos e testes
 explicitamente listados; não incorpora intérprete, bibliotecas de terceiros
 ou textos pessoais. Verifique identidade de duas gerações, integridade e
 testes completos na extração, incluindo JSON, CSV e equivalência do pipe.
-O destino existente não é sobrescrito. Para reverter, use o commit anterior
+Cada fonte tem limite de 2.000.000 bytes e a identidade do conjunto é
+reconferida antes da publicação. O ZIP é preparado em arquivo temporário
+privado, verificado por lista e CRC e publicado por link físico exclusivo.
+O destino existente não é sobrescrito, mesmo quando a montagem falha.
+Use checkout estável e confiável e destino com suporte a links físicos;
+isso não fornece captura atômica nem autentica autoria. Para reverter, use o commit anterior
 em outro checkout com os arquivos de entrada preservados.
 Consulte o [histórico](CHANGELOG.md).
 
@@ -228,3 +262,20 @@ Não há licença autoral declarada; o pacote é para validação privada,
 sem autorização documentada de redistribuição comercial. A dependência
 pytest é exclusiva dos testes. Classificação heurística não validada;
 não use para decisões sobre pessoas ou como serviço de IA de produção.
+
+
+### Diagnóstico agregado de repetições
+
+```bash
+python -m src.report examples/textos.json --duplicates
+```
+
+A opção JSON `--duplicates` informa `unique_texts` (textos distintos),
+`duplicate_groups` (grupos distintos com mais de uma ocorrência) e
+`repeated_entries` (ocorrências além da primeira em cada grupo). Considera
+somente textos analisados, após remover espaços externos, com igualdade
+exata de caracteres: não ignora maiúsculas, nem normaliza Unicode ou espaços
+internos. Entradas vazias ficam fora; os rótulos e denominadores existentes
+não mudam. Compatível com `--baseline`, `--evidence` e `--length-bands`;
+não funciona em CSV. Não revela os textos ou hashes, mas agregados de lotes
+pequenos podem ser sensíveis; não garante anonimização nem avalia qualidade.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from collections import Counter
 import io
 import json
 import os
@@ -23,7 +24,9 @@ MAX_INPUT_BYTES = 2_000_000
 SENTIMENT_LABELS = ("positive", "negative", "neutral")
 
 
-def summarize_texts(texts: list[str]) -> dict[str, Any]:
+def summarize_texts(texts: list[str], *, include_evidence: bool = False,
+                    include_length_bands: bool = False,
+                    include_duplicates: bool = False) -> dict[str, Any]:
     """Return aggregate statistics without including any of the original text.
 
     Empty/whitespace-only strings are ignored by the existing analyzer.
@@ -31,7 +34,8 @@ def summarize_texts(texts: list[str]) -> dict[str, Any]:
     """
     if not isinstance(texts, list):
         raise TypeError("texts must be a list")
-    results = batch_analyze(texts)
+    results = batch_analyze(texts, include_evidence=include_evidence)
+    evidence = dict.fromkeys(("unmatched", "balanced", "directional"), 0)
     counts = {label: 0 for label in SENTIMENT_LABELS}
     word_counts = []
     for result in results:
@@ -39,6 +43,8 @@ def summarize_texts(texts: list[str]) -> dict[str, Any]:
         if sentiment not in counts:
             raise ValueError("Unexpected sentiment label in analysis result")
         counts[sentiment] += 1
+        if include_evidence:
+            evidence[result["lexicon_evidence"]] += 1
         word_counts.append(result["word_count"])
 
     # Use analyzed texts as the denominator; skipped empty entries are excluded.
@@ -47,7 +53,7 @@ def summarize_texts(texts: list[str]) -> dict[str, Any]:
         for label, count in counts.items()
     }
 
-    return {
+    report = {
         "method": "lexicon_heuristic",
         "submitted": len(texts),
         "analyzed": len(results),
@@ -59,6 +65,21 @@ def summarize_texts(texts: list[str]) -> dict[str, Any]:
         "median_text_words": median(word_counts) if word_counts else None,
         "notice": "Heuristic demonstration; not a calibrated AI prediction.",
     }
+    if include_evidence:
+        report["lexicon_evidence"] = evidence
+    if include_length_bands:
+        bands = dict.fromkeys(("1-10", "11-50", "51+"), 0)
+        for count in word_counts:
+            bands["1-10" if count <= 10 else "11-50" if count <= 50 else "51+"] += 1
+        report["word_count_bands"] = bands
+    if include_duplicates:
+        frequencies = Counter(result["text"] for result in results)
+        report["duplicates"] = {
+            "unique_texts": len(frequencies),
+            "duplicate_groups": sum(count > 1 for count in frequencies.values()),
+            "repeated_entries": len(results) - len(frequencies),
+        }
+    return report
 
 
 def _file_snapshot(metadata: os.stat_result) -> tuple[int, ...]:
@@ -117,13 +138,22 @@ def read_texts(stream: BinaryIO) -> list[str]:
     return data
 
 
-def compare_texts(current: list[str], baseline: list[str]) -> dict[str, Any]:
+def compare_texts(current: list[str], baseline: list[str], *, include_evidence: bool = False,
+                  include_length_bands: bool = False,
+                  include_duplicates: bool = False) -> dict[str, Any]:
     """Compare label shares between batches without exposing source text.
 
     Shares use analyzed samples, excluding empty entries. An empty side has
     no defined percentage; do not imply a zero rate or a measured change.
     """
-    return _compare_summaries(summarize_texts(current), summarize_texts(baseline))
+    return _compare_summaries(
+        summarize_texts(current, include_evidence=include_evidence,
+                        include_length_bands=include_length_bands,
+                        include_duplicates=include_duplicates),
+        summarize_texts(baseline, include_evidence=include_evidence,
+                        include_length_bands=include_length_bands,
+                        include_duplicates=include_duplicates),
+    )
 
 
 def _compare_summaries(
@@ -205,7 +235,21 @@ def cli_main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--baseline", help="Compare with a UTF-8 JSON file, or - for stdin")
     parser.add_argument("--format", choices=("json", "csv"), default="json",
                         help="Output format (default: json); CSV exports label distributions")
+    parser.add_argument("--evidence", action="store_true",
+                        help="Include aggregate lexicon evidence categories (JSON only)")
+    parser.add_argument("--length-bands", action="store_true",
+                        help="Include aggregate word-count bands (JSON only)")
+    parser.add_argument("--duplicates", action="store_true",
+                        help="Include aggregate exact trimmed-text repetition counts (JSON only)")
     args = parser.parse_args(argv)
+    if args.evidence and args.format == "csv":
+        parser.error("--evidence requires JSON output")
+
+    if args.length_bands and args.format == "csv":
+        parser.error("--length-bands requires JSON output")
+
+    if args.duplicates and args.format == "csv":
+        parser.error("--duplicates requires JSON output")
 
     if args.input == args.baseline == "-":
         parser.error("Standard input can supply either input or baseline, not both")
@@ -213,7 +257,9 @@ def cli_main(argv: Sequence[str] | None = None) -> int:
     def summarize_source(source: str, role: str) -> dict[str, Any]:
         try:
             texts = read_texts(sys.stdin.buffer) if source == "-" else load_texts(Path(source))
-            return summarize_texts(texts)
+            return summarize_texts(texts, include_evidence=args.evidence,
+                                   include_length_bands=args.length_bands,
+                                   include_duplicates=args.duplicates)
         except OSError as exc:
             # OSError's string may include the caller's local file path.
             parser.exit(2, f"Error: {role}: unable to read batch ({exc.strerror or 'I/O error'})\n")
